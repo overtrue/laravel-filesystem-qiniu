@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   pint:
     runs-on: ubuntu-latest
@@ -17,13 +20,21 @@ jobs:
           php-version: '8.3'
       - name: Install dependencies
         run: composer install
+      - name: Validate manifest and platform
+        run: |
+          composer validate --strict
+          composer check-platform-reqs
+      - name: Audit locked dependencies
+        run: |
+          composer audit --locked --no-dev
+          composer audit --locked
       - name: Pint
         run: composer check-style
 
   phpunit:
     strategy:
       matrix:
-        php_version: ['8.3', '8.4', '8.5']
+        php_version: ['8.3', '8.4', '8.5', '8.6']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -33,5 +44,39 @@ jobs:
           php-version: ${{ matrix.php_version }}
       - name: Install dependencies
         run: composer install
+      - name: PHPUnit
+        run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
+
+  resolution:
+    name: PHP ${{ matrix.php_version }} / ${{ matrix.dependencies }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php_version: ['8.3', '8.4', '8.5', '8.6']
+        dependencies: [lowest, highest]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php_version }}
+          tools: composer:v2
+      - name: Resolve for the actual PHP runtime
+        run: composer config --unset platform.php
+      - name: Install lowest secure dependencies
+        if: matrix.dependencies == 'lowest'
+        run: composer update --prefer-lowest --prefer-stable --prefer-dist --no-interaction
+      - name: Install highest dependencies
+        if: matrix.dependencies == 'highest'
+        run: composer update --prefer-stable --prefer-dist --no-interaction
+      - name: Platform and resolved versions
+        run: |
+          composer check-platform-reqs
+          composer show --direct
+      - name: Audit dependencies
+        run: |
+          composer audit --no-dev
+          composer audit
       - name: PHPUnit
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
