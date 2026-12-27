@@ -1,0 +1,38 @@
+name: Maintenance lock refresh
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'maintenance/laravel-13-security-floor-20261227'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+      - name: Refresh lock with Composer
+        run: |
+          unset COMPOSER_NO_AUDIT
+          composer update laravel/framework nesbot/carbon league/commonmark --with-all-dependencies --prefer-stable --no-install --no-interaction --no-progress --no-plugins --no-scripts
+          composer validate --strict
+          composer check-platform-reqs --lock
+          composer audit --locked --no-dev
+          composer audit --locked
+          sha256sum composer.lock
+          git hash-object composer.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: composer-lock
+          path: composer.lock
+          if-no-files-found: error
+          retention-days: 3
