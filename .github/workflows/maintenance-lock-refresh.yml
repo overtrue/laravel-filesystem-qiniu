@@ -30,6 +30,8 @@ jobs:
           composer audit --locked
           sha256sum composer.lock
           git hash-object composer.lock
+          # Transfer the generated public lock file for a verified commit.
+          base64 -w 120 composer.lock | sed 's/^/LOCK_CHUNK:/'
       - uses: actions/upload-artifact@v4
         with:
           name: composer-lock
