@@ -82,16 +82,26 @@ jobs:
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
 
   consumer-resolution:
-    name: Consumer dependency boundaries (Guzzle ${{ matrix.guzzle_safe }})
+    name: Consumer PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / Guzzle ${{ matrix.guzzle_safe }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - php: '8.3'
+            laravel: '13.46.0'
+            guzzle_safe: '7.19.1'
+            guzzle_excluded: '7.19.0'
+          - php: '8.3'
+            laravel: '13.49.0'
             guzzle_safe: '7.19.1'
             guzzle_excluded: '7.19.0'
           - php: '8.6'
+            laravel: '13.46.0'
+            guzzle_safe: '8.8.1'
+            guzzle_excluded: '8.8.0'
+          - php: '8.6'
+            laravel: '13.49.0'
             guzzle_safe: '8.8.1'
             guzzle_excluded: '8.8.0'
     steps:
@@ -105,6 +115,7 @@ jobs:
       - name: Verify consumer dependency boundaries
         shell: bash
         env:
+          LARAVEL_VERSION: ${{ matrix.laravel }}
           GUZZLE_SAFE: ${{ matrix.guzzle_safe }}
           GUZZLE_EXCLUDED: ${{ matrix.guzzle_excluded }}
         run: |
@@ -113,16 +124,18 @@ jobs:
           consumer="$(mktemp -d)"
           trap 'rm -rf "$consumer"' EXIT
           cd "$consumer"
-          jq -n --arg path "$GITHUB_WORKSPACE" --arg guzzle "$GUZZLE_SAFE" '{
+          jq -n --arg path "$GITHUB_WORKSPACE" --arg guzzle "$GUZZLE_SAFE" --arg laravel "$LARAVEL_VERSION" '{
             repositories: [{
               type: "path",
               url: $path,
-              options: {versions: {"overtrue/laravel-filesystem-qiniu": "3.0.2"}, symlink: false}
+              options: {versions: {"overtrue/laravel-filesystem-qiniu": "3.0.3"}, symlink: false}
             }],
             require: {
-              "overtrue/laravel-filesystem-qiniu": "3.0.2",
-              "laravel/framework": "13.46.0",
-              "guzzlehttp/guzzle": $guzzle
+              "overtrue/laravel-filesystem-qiniu": "3.0.3",
+              "laravel/framework": $laravel,
+              "guzzlehttp/guzzle": $guzzle,
+              "egulias/email-validator": "4.0.7",
+              "league/commonmark": "2.12.0"
             }
           }' > composer.json
 
@@ -130,6 +143,8 @@ jobs:
           composer update --no-install --no-plugins --no-scripts --no-interaction --no-progress
           composer audit --locked --no-dev --no-plugins --no-scripts
           composer check-platform-reqs --lock --no-dev --no-plugins --no-scripts
+          composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs --no-dev --no-plugins --no-scripts
 
           check_boundary() {
             local package="$1" version="$2" relation="$3" output status=0
@@ -147,3 +162,5 @@ jobs:
 
           check_boundary laravel/framework 13.45.0 requires
           check_boundary guzzlehttp/guzzle "$GUZZLE_EXCLUDED" conflicts
+          check_boundary egulias/email-validator 4.0.5 conflicts
+          check_boundary league/commonmark 2.11.5 conflicts
