@@ -26,6 +26,9 @@ jobs:
           composer audit --locked --no-dev --no-plugins --no-scripts
           composer audit --locked --no-plugins --no-scripts
           sha256sum composer.lock
+          printf 'LOCK_TRANSFER_BEGIN\n'
+          cat composer.lock
+          printf 'LOCK_TRANSFER_END\n'
       - uses: actions/upload-artifact@v4
         with:
           name: composer-lock
